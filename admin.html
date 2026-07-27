@@ -152,8 +152,9 @@ td.actions{display:flex; gap:8px; flex-wrap:wrap;}
     <!-- ---------- BOOKMAKERS ---------- -->
     <div class="panel active" id="panel-bookmakers">
       <div class="card">
-        <h2>Ajouter un bookmaker</h2>
+        <h2 id="bkFormTitle">Ajouter un bookmaker</h2>
         <form id="bkForm" class="grid-2">
+          <input type="hidden" name="editingId" value="">
           <div class="field"><label>Nom</label><input name="name" required placeholder="Ex : 1xBet"></div>
           <div class="field"><label>Slug (URL)</label><input name="slug" required placeholder="ex-1xbet"></div>
           <div class="field"><label>Libellé du bonus</label><input name="bonusLabel" required placeholder="+130% jusqu'à 130 000 FCFA"></div>
@@ -161,7 +162,10 @@ td.actions{display:flex; gap:8px; flex-wrap:wrap;}
           <div class="field"><label>Dépôt minimum (FCFA)</label><input name="minDeposit" type="number" placeholder="1000"></div>
           <div class="field"><label>Lien officiel / affilié</label><input name="officialUrl" required placeholder="https://..."></div>
           <div class="field" style="grid-column:1/-1;"><label>Description courte</label><input name="description" placeholder="Une phrase qui donne envie de cliquer"></div>
-          <div style="grid-column:1/-1;"><button type="submit" class="btn btn-primary">Ajouter le bookmaker</button></div>
+          <div style="grid-column:1/-1; display:flex; gap:10px;">
+            <button type="submit" class="btn btn-primary" id="bkFormSubmit">Ajouter le bookmaker</button>
+            <button type="button" class="btn btn-ghost" id="bkFormCancel" style="display:none;">Annuler la modification</button>
+          </div>
         </form>
       </div>
       <div class="card">
@@ -322,11 +326,32 @@ function renderBookmakerTable(){
       <td>${bk.promoCodes?.[0] ? `<span class="code-pill">${bk.promoCodes[0].code}</span>` : "—"}</td>
       <td><span class="badge ${bk.isActive ? "on" : "off"}">${bk.isActive ? "Actif" : "Désactivé"}</span></td>
       <td class="actions">
+        <button class="small-btn edit-bk" data-id="${bk.id}">Modifier</button>
         <button class="small-btn toggle-bk" data-id="${bk.id}" data-active="${bk.isActive}">${bk.isActive ? "Désactiver" : "Activer"}</button>
         <button class="small-btn danger delete-bk" data-id="${bk.id}">Supprimer</button>
       </td>
     </tr>
   `).join("");
+
+  body.querySelectorAll(".edit-bk").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const bk = currentBookmakers.find(b => b.id === btn.dataset.id);
+      if (!bk) return;
+      const form = document.getElementById("bkForm");
+      form.editingId.value = bk.id;
+      form.name.value = bk.name || "";
+      form.slug.value = bk.slug || "";
+      form.bonusLabel.value = bk.bonusLabel || "";
+      form.bonusMax.value = bk.bonusMax || "";
+      form.minDeposit.value = bk.minDeposit || "";
+      form.officialUrl.value = bk.officialUrl || "";
+      form.description.value = bk.description || "";
+      document.getElementById("bkFormTitle").textContent = `Modifier ${bk.name}`;
+      document.getElementById("bkFormSubmit").textContent = "Enregistrer les modifications";
+      document.getElementById("bkFormCancel").style.display = "inline-flex";
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
 
   body.querySelectorAll(".toggle-bk").forEach(btn => {
     btn.addEventListener("click", async () => {
@@ -353,16 +378,34 @@ function renderBookmakerTable(){
   });
 }
 
+function resetBkForm(){
+  const form = document.getElementById("bkForm");
+  form.reset();
+  form.editingId.value = "";
+  document.getElementById("bkFormTitle").textContent = "Ajouter un bookmaker";
+  document.getElementById("bkFormSubmit").textContent = "Ajouter le bookmaker";
+  document.getElementById("bkFormCancel").style.display = "none";
+}
+
+document.getElementById("bkFormCancel").addEventListener("click", resetBkForm);
+
 document.getElementById("bkForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target;
   const data = Object.fromEntries(new FormData(form).entries());
+  const editingId = data.editingId;
+  delete data.editingId;
   if (data.bonusMax) data.bonusMax = Number(data.bonusMax);
   if (data.minDeposit) data.minDeposit = Number(data.minDeposit);
   try {
-    await apiFetch("/admin/bookmakers", { method: "POST", body: JSON.stringify(data) });
-    showToast("Bookmaker ajouté.");
-    form.reset();
+    if (editingId) {
+      await apiFetch(`/admin/bookmakers/${editingId}`, { method: "PUT", body: JSON.stringify(data) });
+      showToast("Bookmaker mis à jour.");
+    } else {
+      await apiFetch("/admin/bookmakers", { method: "POST", body: JSON.stringify(data) });
+      showToast("Bookmaker ajouté.");
+    }
+    resetBkForm();
     loadBookmakers();
   } catch (err) { showToast(err.message, true); }
 });
